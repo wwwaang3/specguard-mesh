@@ -1,0 +1,10 @@
+.DS_Store
+.env
+.env.*
+*.log
+.secrets/
+node_modules/
+tmp/
+out/
+trace-*.json
+checkpoint-*.json

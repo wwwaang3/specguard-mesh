@@ -1,0 +1,139 @@
+{
+  "id": "incident-blast-triage",
+  "title": "Auth Gateway Incident Hotfix — Conditional Hold & Human Review",
+  "description": "Emergency auth-gateway hotfix adding an optional timeoutMs parameter with zero breaking OpenAPI deltas, but introducing a temporary non-credentialed CORS wildcard and tight p99 latency headroom across 4 transitive dependents.",
+  "serviceName": "auth-gateway",
+  "baselineVersion": "v3.2.1",
+  "candidateVersion": "v3.2.2-hotfix",
+  "baselineSpec": {
+    "openapi": "3.1.0",
+    "info": { "title": "Auth Gateway API", "version": "3.2.1" },
+    "security": [{ "bearerAuth": [] }],
+    "components": {
+      "securitySchemes": {
+        "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+      }
+    },
+    "paths": {
+      "/v1/tokens/introspect": {
+        "post": {
+          "summary": "Introspect service token",
+          "parameters": [
+            { "name": "includeScopes", "in": "query", "required": false, "schema": { "type": "boolean" } }
+          ],
+          "responses": {
+            "200": {
+              "description": "Token status",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["active", "subject"],
+                    "properties": {
+                      "active": { "type": "boolean" },
+                      "subject": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "candidateSpec": {
+    "openapi": "3.1.0",
+    "info": { "title": "Auth Gateway API", "version": "3.2.2-hotfix" },
+    "security": [{ "bearerAuth": [] }],
+    "components": {
+      "securitySchemes": {
+        "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+      }
+    },
+    "paths": {
+      "/v1/tokens/introspect": {
+        "post": {
+          "summary": "Introspect service token",
+          "parameters": [
+            { "name": "includeScopes", "in": "query", "required": false, "schema": { "type": "boolean" } },
+            { "name": "timeoutMs", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 10 } }
+          ],
+          "responses": {
+            "200": {
+              "description": "Token status",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["active", "subject"],
+                    "properties": {
+                      "active": { "type": "boolean" },
+                      "subject": { "type": "string" },
+                      "latencyMs": { "type": "number" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "baselineManifest": {
+    "service": "auth-gateway",
+    "workload": {
+      "securityContext": {
+        "runAsNonRoot": true,
+        "runAsUser": 10001,
+        "allowPrivilegeEscalation": false,
+        "privileged": false
+      }
+    },
+    "gateway": {
+      "tls": { "enabled": true, "minTlsVersion": "1.3", "insecureSkipVerify": false },
+      "cors": { "allowedOrigins": ["https://console.acme-pay.example"], "allowCredentials": false },
+      "rateLimit": { "enabled": true, "requestsPerMinute": 45000 },
+      "routes": [
+        { "path": "/v1/tokens/introspect", "authRequired": true },
+        { "path": "/healthz", "authRequired": false }
+      ]
+    }
+  },
+  "candidateManifest": {
+    "service": "auth-gateway",
+    "workload": {
+      "securityContext": {
+        "runAsNonRoot": true,
+        "runAsUser": 10001,
+        "allowPrivilegeEscalation": false,
+        "privileged": false
+      }
+    },
+    "gateway": {
+      "tls": { "enabled": true, "minTlsVersion": "1.3", "insecureSkipVerify": false },
+      "cors": { "allowedOrigins": ["*"], "allowCredentials": false },
+      "rateLimit": { "enabled": true, "requestsPerMinute": 45000 },
+      "routes": [
+        { "path": "/v1/tokens/introspect", "authRequired": true },
+        { "path": "/healthz", "authRequired": false }
+      ]
+    }
+  },
+  "sloProfile": {
+    "latencyP99BudgetMs": 120,
+    "baselineP99Ms": 96,
+    "projectedDeltaMs": 16,
+    "errorBudgetRemainingPct": 32,
+    "canaryPercent": 20,
+    "autoRollbackEnabled": true
+  },
+  "topology": {
+    "auth-gateway": { "tier": "tier0", "dependsOn": [], "hasCircuitBreaker": true },
+    "checkout-api": { "tier": "tier0", "dependsOn": ["auth-gateway"], "hasCircuitBreaker": true },
+    "payment-gateway": { "tier": "tier0", "dependsOn": ["auth-gateway"], "hasCircuitBreaker": true },
+    "webhook-dispatcher": { "tier": "tier1", "dependsOn": ["checkout-api"], "hasCircuitBreaker": false },
+    "admin-portal": { "tier": "tier2", "dependsOn": ["auth-gateway"], "hasCircuitBreaker": true }
+  }
+}

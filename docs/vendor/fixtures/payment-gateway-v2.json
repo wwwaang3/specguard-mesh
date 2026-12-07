@@ -1,0 +1,253 @@
+{
+  "id": "payment-gateway-v2",
+  "title": "Payment Gateway v2.0.0 — Breaking Schema & RBAC Regression",
+  "description": "Major release introducing required idempotencyRegion field, removed DELETE /v1/charges/{chargeId}, removed CRYPTO payment enum, weakened auth on ledger entries, wildcard RBAC, privileged container escalation, and a synthetic fixture credential leak.",
+  "serviceName": "payment-gateway",
+  "baselineVersion": "v1.9.4",
+  "candidateVersion": "v2.0.0-rc1",
+  "baselineSpec": {
+    "openapi": "3.1.0",
+    "info": { "title": "Payment Gateway API", "version": "1.9.4" },
+    "security": [{ "bearerAuth": [] }],
+    "components": {
+      "securitySchemes": {
+        "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+      },
+      "schemas": {
+        "ChargeRequest": {
+          "type": "object",
+          "required": ["amountCents", "currency", "paymentMethod"],
+          "properties": {
+            "amountCents": { "type": "integer", "minimum": 50 },
+            "currency": { "type": "string", "enum": ["USD", "EUR", "GBP"] },
+            "paymentMethod": { "type": "string", "enum": ["CARD", "ACH", "CRYPTO"] },
+            "customerNote": { "type": "string", "maxLength": 240 }
+          }
+        },
+        "ChargeResponse": {
+          "type": "object",
+          "required": ["chargeId", "status", "settledAt"],
+          "properties": {
+            "chargeId": { "type": "string" },
+            "status": { "type": "string", "enum": ["AUTHORIZED", "SETTLED", "FAILED"] },
+            "settledAt": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    },
+    "paths": {
+      "/v1/charges": {
+        "post": {
+          "summary": "Create payment charge",
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ChargeRequest" }
+              }
+            }
+          },
+          "responses": {
+            "201": {
+              "description": "Created",
+              "content": {
+                "application/json": {
+                  "schema": { "$ref": "#/components/schemas/ChargeResponse" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/v1/charges/{chargeId}": {
+        "delete": {
+          "summary": "Void an authorized charge",
+          "responses": {
+            "204": { "description": "Voided" }
+          }
+        }
+      },
+      "/v1/ledger/entries": {
+        "get": {
+          "summary": "List ledger entries",
+          "security": [{ "bearerAuth": [] }],
+          "responses": {
+            "200": {
+              "description": "Entries",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["items"],
+                    "properties": {
+                      "items": { "type": "array", "items": { "type": "string" } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "candidateSpec": {
+    "openapi": "3.1.0",
+    "info": { "title": "Payment Gateway API", "version": "2.0.0-rc1" },
+    "security": [{ "bearerAuth": [] }],
+    "components": {
+      "securitySchemes": {
+        "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+      },
+      "schemas": {
+        "ChargeRequest": {
+          "type": "object",
+          "required": ["amountCents", "currency", "paymentMethod", "idempotencyRegion"],
+          "properties": {
+            "amountCents": { "type": "integer", "minimum": 50 },
+            "currency": { "type": "string", "enum": ["USD", "EUR", "GBP"] },
+            "paymentMethod": { "type": "string", "enum": ["CARD", "ACH"] },
+            "idempotencyRegion": { "type": "string", "enum": ["us-east", "eu-west"] },
+            "customerNote": { "type": "string", "maxLength": 120 }
+          }
+        },
+        "ChargeResponse": {
+          "type": "object",
+          "required": ["chargeId", "status"],
+          "properties": {
+            "chargeId": { "type": "string" },
+            "status": { "type": "string", "enum": ["AUTHORIZED", "SETTLED", "FAILED", "HELD"] }
+          }
+        }
+      }
+    },
+    "paths": {
+      "/v1/charges": {
+        "post": {
+          "summary": "Create payment charge",
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ChargeRequest" }
+              }
+            }
+          },
+          "responses": {
+            "201": {
+              "description": "Created",
+              "content": {
+                "application/json": {
+                  "schema": { "$ref": "#/components/schemas/ChargeResponse" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/v1/ledger/entries": {
+        "get": {
+          "summary": "List ledger entries",
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Entries",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["items"],
+                    "properties": {
+                      "items": { "type": "array", "items": { "type": "string" } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "baselineManifest": {
+    "service": "payment-gateway",
+    "workload": {
+      "securityContext": {
+        "runAsNonRoot": true,
+        "runAsUser": 10001,
+        "allowPrivilegeEscalation": false,
+        "privileged": false
+      }
+    },
+    "rbac": {
+      "roles": [
+        {
+          "name": "billing-worker",
+          "effect": "Allow",
+          "actions": ["ledger:read", "charges:write"],
+          "resources": ["arn:internal:payment-gateway:ledger/*"]
+        }
+      ]
+    },
+    "gateway": {
+      "tls": { "enabled": true, "minTlsVersion": "1.3", "insecureSkipVerify": false },
+      "cors": { "allowedOrigins": ["https://checkout.acme-pay.example"], "allowCredentials": true },
+      "rateLimit": { "enabled": true, "requestsPerMinute": 12000 },
+      "routes": [
+        { "path": "/v1/charges", "authRequired": true },
+        { "path": "/healthz", "authRequired": false }
+      ]
+    },
+    "env": {
+      "PAYMENT_SIGNING_SECRET": "vault://prod/payments/signing-key"
+    }
+  },
+  "candidateManifest": {
+    "service": "payment-gateway",
+    "workload": {
+      "securityContext": {
+        "runAsNonRoot": true,
+        "runAsUser": 10001,
+        "allowPrivilegeEscalation": true,
+        "privileged": false
+      }
+    },
+    "rbac": {
+      "roles": [
+        {
+          "name": "billing-worker",
+          "effect": "Allow",
+          "actions": ["*"],
+          "resources": ["*"]
+        }
+      ]
+    },
+    "gateway": {
+      "tls": { "enabled": true, "minTlsVersion": "1.3", "insecureSkipVerify": false },
+      "cors": { "allowedOrigins": ["*"], "allowCredentials": true },
+      "rateLimit": { "enabled": false, "requestsPerMinute": 12000 },
+      "routes": [
+        { "path": "/v1/charges", "authRequired": true },
+        { "path": "/v1/ledger/entries", "authRequired": false },
+        { "path": "/healthz", "authRequired": false }
+      ]
+    },
+    "env": {
+      "PAYMENT_SIGNING_SECRET": "sgn_test_fixture_9f8e7d6c5b4a3210"
+    }
+  },
+  "sloProfile": {
+    "latencyP99BudgetMs": 180,
+    "baselineP99Ms": 115,
+    "projectedDeltaMs": 72,
+    "errorBudgetRemainingPct": 14,
+    "canaryPercent": 0,
+    "autoRollbackEnabled": false
+  },
+  "topology": {
+    "payment-gateway": { "tier": "tier0", "dependsOn": ["ledger-core"], "hasCircuitBreaker": true },
+    "checkout-api": { "tier": "tier0", "dependsOn": ["payment-gateway"], "hasCircuitBreaker": true },
+    "subscription-billing": { "tier": "tier1", "dependsOn": ["payment-gateway"], "hasCircuitBreaker": false },
+    "webhook-dispatcher": { "tier": "tier1", "dependsOn": ["checkout-api"], "hasCircuitBreaker": false }
+  }
+}

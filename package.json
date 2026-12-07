@@ -1,0 +1,32 @@
+{
+  "name": "specguard-mesh",
+  "version": "1.0.0",
+  "description": "Deterministic Multi-Agent Release & Incident Verification Mesh with DAG orchestration, chaos resilience middleware, hash-chained execution traces, and interactive verification console.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "bin": {
+    "specguard": "./cli/specguard.mjs"
+  },
+  "scripts": {
+    "test": "/usr/local/bin/node --test test/*.test.mjs",
+    "sync:docs": "/usr/local/bin/node scripts/sync-docs.mjs",
+    "verify:sync": "/usr/local/bin/node scripts/sync-docs.mjs --check",
+    "bench": "/usr/local/bin/node cli/specguard.mjs chaos-bench"
+  },
+  "keywords": [
+    "multi-agent",
+    "release-verification",
+    "openapi-diff",
+    "circuit-breaker",
+    "resilience",
+    "dag-scheduler",
+    "deterministic-trace"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wwwaang3/specguard-mesh.git"
+  }
+}

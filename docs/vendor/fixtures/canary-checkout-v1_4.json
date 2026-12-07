@@ -1,0 +1,201 @@
+{
+  "id": "canary-checkout-v1_4",
+  "title": "Canary Checkout v1.4.0 — Clean Additive Release",
+  "description": "Backwards-compatible canary rollout adding GET /v1/checkout/metrics, optional metadata input field, optional traceId response field, least-privilege RBAC, TLS 1.3, and automated 15% canary rollback.",
+  "serviceName": "checkout-api",
+  "baselineVersion": "v1.3.8",
+  "candidateVersion": "v1.4.0-canary",
+  "baselineSpec": {
+    "openapi": "3.1.0",
+    "info": { "title": "Checkout API", "version": "1.3.8" },
+    "security": [{ "bearerAuth": [] }],
+    "components": {
+      "securitySchemes": {
+        "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+      },
+      "schemas": {
+        "SessionRequest": {
+          "type": "object",
+          "required": ["cartId"],
+          "properties": {
+            "cartId": { "type": "string" }
+          }
+        },
+        "SessionResponse": {
+          "type": "object",
+          "required": ["sessionId", "expiresAt"],
+          "properties": {
+            "sessionId": { "type": "string" },
+            "expiresAt": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    },
+    "paths": {
+      "/v1/checkout/sessions": {
+        "post": {
+          "summary": "Create checkout session",
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SessionRequest" }
+              }
+            }
+          },
+          "responses": {
+            "201": {
+              "description": "Created",
+              "content": {
+                "application/json": {
+                  "schema": { "$ref": "#/components/schemas/SessionResponse" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "candidateSpec": {
+    "openapi": "3.1.0",
+    "info": { "title": "Checkout API", "version": "1.4.0-canary" },
+    "security": [{ "bearerAuth": [] }],
+    "components": {
+      "securitySchemes": {
+        "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+      },
+      "schemas": {
+        "SessionRequest": {
+          "type": "object",
+          "required": ["cartId"],
+          "properties": {
+            "cartId": { "type": "string" },
+            "metadata": { "type": "object" }
+          }
+        },
+        "SessionResponse": {
+          "type": "object",
+          "required": ["sessionId", "expiresAt"],
+          "properties": {
+            "sessionId": { "type": "string" },
+            "expiresAt": { "type": "string", "format": "date-time" },
+            "traceId": { "type": "string" }
+          }
+        }
+      }
+    },
+    "paths": {
+      "/v1/checkout/sessions": {
+        "post": {
+          "summary": "Create checkout session",
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SessionRequest" }
+              }
+            }
+          },
+          "responses": {
+            "201": {
+              "description": "Created",
+              "content": {
+                "application/json": {
+                  "schema": { "$ref": "#/components/schemas/SessionResponse" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/v1/checkout/metrics": {
+        "get": {
+          "summary": "Read non-sensitive checkout latency summary",
+          "responses": {
+            "200": { "description": "OK" }
+          }
+        }
+      }
+    }
+  },
+  "baselineManifest": {
+    "service": "checkout-api",
+    "workload": {
+      "securityContext": {
+        "runAsNonRoot": true,
+        "runAsUser": 10001,
+        "allowPrivilegeEscalation": false,
+        "privileged": false
+      }
+    },
+    "rbac": {
+      "roles": [
+        {
+          "name": "checkout-worker",
+          "effect": "Allow",
+          "actions": ["sessions:read", "sessions:write"],
+          "resources": ["arn:internal:checkout-api:sessions/*"]
+        }
+      ]
+    },
+    "gateway": {
+      "tls": { "enabled": true, "minTlsVersion": "1.3", "insecureSkipVerify": false },
+      "cors": { "allowedOrigins": ["https://shop.acme-pay.example"], "allowCredentials": true },
+      "rateLimit": { "enabled": true, "requestsPerMinute": 18000 },
+      "routes": [
+        { "path": "/v1/checkout/sessions", "authRequired": true },
+        { "path": "/healthz", "authRequired": false }
+      ]
+    },
+    "env": {
+      "SESSION_HMAC_KEY": "kms://prod/checkout/hmac-v3"
+    }
+  },
+  "candidateManifest": {
+    "service": "checkout-api",
+    "workload": {
+      "securityContext": {
+        "runAsNonRoot": true,
+        "runAsUser": 10001,
+        "allowPrivilegeEscalation": false,
+        "privileged": false
+      }
+    },
+    "rbac": {
+      "roles": [
+        {
+          "name": "checkout-worker",
+          "effect": "Allow",
+          "actions": ["sessions:read", "sessions:write", "metrics:read"],
+          "resources": ["arn:internal:checkout-api:sessions/*", "arn:internal:checkout-api:metrics"]
+        }
+      ]
+    },
+    "gateway": {
+      "tls": { "enabled": true, "minTlsVersion": "1.3", "insecureSkipVerify": false },
+      "cors": { "allowedOrigins": ["https://shop.acme-pay.example"], "allowCredentials": true },
+      "rateLimit": { "enabled": true, "requestsPerMinute": 18000 },
+      "routes": [
+        { "path": "/v1/checkout/sessions", "authRequired": true },
+        { "path": "/v1/checkout/metrics", "authRequired": true },
+        { "path": "/healthz", "authRequired": false }
+      ]
+    },
+    "env": {
+      "SESSION_HMAC_KEY": "kms://prod/checkout/hmac-v3"
+    }
+  },
+  "sloProfile": {
+    "latencyP99BudgetMs": 150,
+    "baselineP99Ms": 74,
+    "projectedDeltaMs": 4,
+    "errorBudgetRemainingPct": 86,
+    "canaryPercent": 15,
+    "autoRollbackEnabled": true
+  },
+  "topology": {
+    "checkout-api": { "tier": "tier0", "dependsOn": ["payment-gateway"], "hasCircuitBreaker": true },
+    "storefront-web": { "tier": "tier2", "dependsOn": ["checkout-api"], "hasCircuitBreaker": true }
+  }
+}

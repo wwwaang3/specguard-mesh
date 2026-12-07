@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpecGuard Mesh — Multi-Agent Release &amp; Incident Verification Console</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">SG</div>
+      <div>
+        <h1>SpecGuard Mesh</h1>
+        <p class="subtitle">Deterministic Multi-Agent Release &amp; Incident Verification Console</p>
+      </div>
+    </div>
+    <div class="topbar-meta">
+      <span class="pill pill-neutral" id="engineRuntimeBadge">Engine: Pure ESM (Zero-Dep)</span>
+      <span class="pill pill-ok" id="parityBadge">Chain Ready</span>
+      <a class="repo-link" href="https://github.com/wwwaang3/specguard-mesh" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Control Deck -->
+    <section class="panel control-panel" aria-label="Scenario and Fault Controls">
+      <div class="panel-head">
+        <h2>1. Release / Incident Bundle &amp; Chaos Controls</h2>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" id="runBtn">Run Verification Mesh</button>
+          <button type="button" class="btn btn-secondary" id="resetBtn">Reset Fixture</button>
+        </div>
+      </div>
+
+      <div class="control-grid">
+        <div class="field">
+          <label for="fixtureSelect">Scenario Preset</label>
+          <select id="fixtureSelect"></select>
+        </div>
+        <div class="field">
+          <label for="checkpointModeSelect">Checkpoint Mode</label>
+          <select id="checkpointModeSelect">
+            <option value="auto" selected>Auto (Pause on HOLD / BLOCK)</option>
+            <option value="always">Always Pause for Sign-off</option>
+            <option value="never">Unattended (Auto-Finalize)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="seedInput">Deterministic Seed</label>
+          <input id="seedInput" type="number" value="42" min="1" max="999999" />
+        </div>
+        <div class="field">
+          <label for="concurrencyInput">DAG Concurrency</label>
+          <input id="concurrencyInput" type="number" value="3" min="1" max="6" />
+        </div>
+        <div class="field">
+          <label for="budgetInput">Stage Latency Budget (ms)</label>
+          <input id="budgetInput" type="number" value="1200" min="20" max="5000" />
+        </div>
+      </div>
+
+      <div class="chaos-box">
+        <div class="chaos-head">
+          <h3>Fault Injection Middleware</h3>
+          <div class="chaos-presets">
+            <button type="button" class="btn btn-chip" data-chaos-preset="clean">Clean</button>
+            <button type="button" class="btn btn-chip" data-chaos-preset="transient503">Transient 503 + Backoff</button>
+            <button type="button" class="btn btn-chip" data-chaos-preset="rateBurst">Rate-Limit Burst</button>
+            <button type="button" class="btn btn-chip" data-chaos-preset="timeoutMalformed">Timeout + Schema Error</button>
+            <button type="button" class="btn btn-chip" data-chaos-preset="hardOutage">Trip Circuit Breaker</button>
+          </div>
+        </div>
+        <div class="control-grid chaos-grid">
+          <div class="field">
+            <label for="faultToolSelect">Target Specialist Tool</label>
+            <select id="faultToolSelect">
+              <option value="schema.ast_parse_and_diff">schema.ast_parse_and_diff</option>
+              <option value="policy.manifest_scan">policy.manifest_scan</option>
+              <option value="telemetry.slo_blast_probe">telemetry.slo_blast_probe</option>
+              <option value="resilience.canary_smoke_probe">resilience.canary_smoke_probe</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="faultTransientInput">Transient 503 Count</label>
+            <input id="faultTransientInput" type="number" value="0" min="0" max="5" />
+          </div>
+          <div class="field">
+            <label for="faultSpikeInput">Latency Spike (ms)</label>
+            <input id="faultSpikeInput" type="number" value="0" min="0" max="3000" step="20" />
+          </div>
+          <div class="field checkbox-row">
+            <label class="check-label"><input type="checkbox" id="faultMalformedCheck" /> Malformed JSON</label>
+            <label class="check-label"><input type="checkbox" id="faultRateBurstCheck" /> Drain Bucket</label>
+            <label class="check-label"><input type="checkbox" id="faultHardOutageCheck" /> Hard Outage</label>
+          </div>
+        </div>
+        <div class="breaker-lab-bar">
+          <span class="muted">Interactive Circuit Breaker Probe Lab:</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="breakerTripBtn">Run 3x Failures (Trip OPEN)</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="breakerProbeBtn">Advance Cooldown &amp; Probe Recovery (HALF_OPEN → CLOSED)</button>
+          <span id="breakerLabStatus" class="mono-inline">Ready</span>
+        </div>
+      </div>
+
+      <details class="editor-details">
+        <summary>Live Editable Bundle JSON (OpenAPI / Manifest / SLO &amp; Topology)</summary>
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab active" data-editor-tab="specs">OpenAPI / JSON Schemas</button>
+          <button type="button" class="tab" data-editor-tab="manifests">Deployment &amp; IAM Manifests</button>
+          <button type="button" class="tab" data-editor-tab="slo">SLO Profile &amp; Topology</button>
+        </div>
+        <textarea id="jsonEditor" class="code-editor" spellcheck="false" aria-label="Bundle JSON Editor"></textarea>
+        <div class="editor-footer">
+          <span id="jsonStatus" class="mono-inline">Valid JSON</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="applyJsonBtn">Apply &amp; Run</button>
+        </div>
+      </details>
+    </section>
+
+    <!-- Summary KPI Strip -->
+    <section class="kpi-strip" aria-label="Verification Summary">
+      <div class="kpi-card">
+        <span class="kpi-label">Gatekeeper Verdict</span>
+        <strong class="kpi-value" id="kpiVerdict">—</strong>
+        <span class="kpi-sub" id="kpiStatus">Waiting</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Composite Risk</span>
+        <strong class="kpi-value" id="kpiRisk">—</strong>
+        <span class="kpi-sub" id="kpiService">—</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Contract / Security</span>
+        <strong class="kpi-value" id="kpiFindings">—</strong>
+        <span class="kpi-sub" id="kpiSlo">SLO: —</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Trace Head (SHA-256)</span>
+        <strong class="kpi-value mono-hash" id="kpiHash">—</strong>
+        <span class="kpi-sub" id="kpiEvents">Events: 0</span>
+      </div>
+    </section>
+
+    <!-- DAG + Resilience Telemetry -->
+    <div class="two-col">
+      <section class="panel" aria-label="DAG Execution Graph">
+        <div class="panel-head">
+          <h2>2. DAG Execution Graph &amp; Stage Waterfall</h2>
+          <span class="mono-inline" id="dagConcurrencyMeta">Waves: —</span>
+        </div>
+        <div class="dag-svg-wrap" id="dagGraphWrap"></div>
+        <div class="waterfall-list" id="stageWaterfall"></div>
+      </section>
+
+      <section class="panel" aria-label="Resilience State Machines">
+        <div class="panel-head">
+          <h2>3. Resilience Guardrails (Circuit Breakers &amp; Token Buckets)</h2>
+          <span class="mono-inline" id="resilienceSeedMeta">Seed: 42</span>
+        </div>
+        <div id="resilienceMatrix" class="resilience-matrix"></div>
+      </section>
+    </div>
+
+    <!-- Human Checkpoint & Memory Ledger Diff -->
+    <section class="panel checkpoint-panel" id="checkpointPanel" aria-label="Human Checkpoint Gatekeeper">
+      <div class="panel-head">
+        <h2>4. Human Checkpoint Gatekeeper &amp; Memory Ledger Diff</h2>
+        <span class="pill pill-warn" id="checkpointBadge">Idle</span>
+      </div>
+      <div class="checkpoint-body">
+        <div class="checkpoint-controls">
+          <p id="checkpointReason" class="checkpoint-reason">Run a verification bundle to inspect checkpoint state.</p>
+          <div id="policyReasonsList" class="reasons-list"></div>
+          <div class="control-grid checkpoint-inputs">
+            <div class="field">
+              <label for="reviewerInput">Reviewer Identity</label>
+              <input id="reviewerInput" type="text" value="sre-release-lead" />
+            </div>
+            <div class="field">
+              <label for="commentInput">Audit Justification</label>
+              <input id="commentInput" type="text" placeholder="Optional sign-off or rollback reason" />
+            </div>
+          </div>
+          <div class="btn-row" id="checkpointButtons">
+            <button type="button" class="btn btn-ok" data-decision="APPROVE_RELEASE">Approve Release</button>
+            <button type="button" class="btn btn-warn" data-decision="OVERRIDE_HOLD">Override Hold</button>
+            <button type="button" class="btn btn-danger" data-decision="CONFIRM_BLOCK">Confirm Block</button>
+            <button type="button" class="btn btn-secondary" data-decision="REQUEST_ROLLBACK">Request Rollback</button>
+          </div>
+        </div>
+        <div class="memory-diff-wrap">
+          <h3>Shared Memory Ledger Commits</h3>
+          <div id="memoryDiffList" class="memory-diff-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Specialist Findings -->
+    <section class="panel" aria-label="Specialist Findings">
+      <div class="panel-head">
+        <h2>5. Verified Specialist Findings</h2>
+        <div class="tabs" id="findingsFilterTabs">
+          <button type="button" class="tab active" data-finding-filter="all">All</button>
+          <button type="button" class="tab" data-finding-filter="contract">Contract Diff</button>
+          <button type="button" class="tab" data-finding-filter="security">Security &amp; Policy</button>
+          <button type="button" class="tab" data-finding-filter="slo">SLO &amp; Blast Radius</button>
+        </div>
+      </div>
+      <div id="findingsList" class="findings-list"></div>
+    </section>
+
+    <!-- Trace Replay + BYOK Executive Brief -->
+    <div class="two-col">
+      <section class="panel" aria-label="Deterministic Hash-Chained Trace and Replay">
+        <div class="panel-head">
+          <h2>6. Hash-Chained Execution Trace &amp; Replay Verifier</h2>
+          <div class="btn-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="verifyChainBtn">Verify Chain</button>
+            <button type="button" class="btn btn-primary btn-sm" id="replayParityBtn">Replay &amp; Verify Parity</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="downloadTraceBtn">Export Trace JSON</button>
+            <label class="btn btn-secondary btn-sm" for="uploadTraceInput" style="cursor:pointer">Import &amp; Verify JSON<input id="uploadTraceInput" type="file" accept=".json,application/json" hidden /></label>
+          </div>
+        </div>
+        <div id="replayStatusBanner" class="status-banner">No trace executed yet.</div>
+        <div class="trace-table-wrap">
+          <table class="trace-table">
+            <thead>
+              <tr>
+                <th>Seq</th>
+                <th>Node</th>
+                <th>Event</th>
+                <th>Prev Hash</th>
+                <th>Event Hash</th>
+              </tr>
+            </thead>
+            <tbody id="traceTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Executive Brief and Optional BYOK Synthesizer">
+        <div class="panel-head">
+          <h2>7. Executive Gatekeeper Brief (Offline / Optional BYOK)</h2>
+          <span class="pill pill-neutral" id="briefModeBadge">Offline Deterministic</span>
+        </div>
+        <div class="byok-row">
+          <select id="byokProviderSelect" aria-label="BYOK Provider">
+            <option value="none" selected>Local Deterministic Brief (No API Key)</option>
+            <option value="openai">OpenAI (Ephemeral Session Key)</option>
+            <option value="anthropic">Anthropic (Ephemeral Session Key)</option>
+            <option value="gemini">Gemini (Ephemeral Session Key)</option>
+          </select>
+          <input id="byokKeyInput" type="password" autocomplete="off" placeholder="Optional API key (memory-only, never persisted)" />
+          <button type="button" class="btn btn-secondary btn-sm" id="synthesizeBriefBtn">Synthesize</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="clearByokBtn">Clear Key</button>
+        </div>
+        <pre id="executiveBriefOutput" class="brief-output"></pre>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <span>SpecGuard Mesh · Pure ESM Runtime shared identically across Node.js CLI &amp; GitHub Pages · Zero External Dependencies</span>
+  </footer>
+
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>
